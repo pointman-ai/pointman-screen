@@ -7,7 +7,7 @@
 //! - **Keys:** macOS key codes become evdev codes ([`evdev`]). The keyboard's keymap is written here, a
 //!   US layout of those keys, so a code means the same key whatever layout the desktop has.
 //! - **Modifiers:** an event's `mods` are set as the keyboard's modifiers around it. cmd is Ctrl (cmd+c and
-//!   cmd+v copy and paste in a terminal, as they do on the Mac) and opt is Alt. Super is never sent, so the
+//!   cmd+v copy and paste in apps; in a terminal cmd+c interrupts) and opt is Alt. Super is never sent, so the
 //!   one controlling can't reach the desktop's own bindings with it; the desktop's other bindings still see
 //!   these keys.
 //! - **Typed text:** a US keyboard's characters are keys; any other character gets a spare key in the keymap,
