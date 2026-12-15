@@ -146,7 +146,8 @@ fn open(pane: &Pane) -> Result<PaneOpenResponse> {
     let target = Target::parse(pane.target(), &Value::Null)?;
     backend.ready()?;
     let (shown, found) = resolve(&backend, &target, &machine)?;
-    let on_mac = matches!(backend, Backend::Mac);
+    let controllable = control::can(&backend);
+    let desktop = backend.clone();
     let (live, answer) = Live::open(pane.clone(), backend, target, shown, found.displays, s, machine);
     let watching = live.clone();
     pane.on_viewers(move |_: &Pane, attached: u64| {
@@ -155,7 +156,7 @@ fn open(pane: &Pane) -> Result<PaneOpenResponse> {
         }
     });
     // control: a person's grant, checked by the node; their pointer, scroll, key and text inputs act on this
-    // Mac while it holds (src/control.rs)
+    // machine while it holds (src/control.rs)
     let control = Arc::new(Mutex::new(Control::default()));
     let granted = control.clone();
     pane.on_control(move |pane: &Pane, grant: Option<&PaneControlRequest>| -> Result<()> {
@@ -164,10 +165,10 @@ fn open(pane: &Pane) -> Result<PaneOpenResponse> {
             pane.handle().log(format!("pane {}: control ended", pane.id()));
             return control::post(&let_go);
         };
-        if !on_mac {
-            return Err(Refused::new("control works on macOS only for now").into());
+        if !controllable {
+            return Err(Refused::new("control works on macOS and Hyprland only for now").into());
         }
-        if let Err(e) = control::check() {
+        if let Err(e) = control::check(&desktop) {
             return Err(Refused::new(e.to_string()).into());
         }
         let grant = Grant::parse(grant)?;

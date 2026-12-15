@@ -486,9 +486,22 @@ fn a_mac_without_accessibility_turns_control_down_saying_where_to_allow_it() {
 }
 
 #[test]
-fn control_is_only_for_macs_for_now() {
-    let screen = Screen::start(fakes(Backend::Hyprland), json!({}));
+fn control_is_for_macs_and_hyprland_only_for_now() {
+    // X11 (and so GNOME and KDE, which aren't shown at all) is turned down
+    let screen = Screen::start(fakes(Backend::X11), json!({}));
     let view = screen.node.open_pane("live", Value::Null).unwrap();
     let e = view.control(Some(soon()), "james", "macbook-pro").unwrap_err().to_string();
-    assert_eq!(e, "control works on macOS only for now");
+    assert_eq!(e, "control works on macOS and Hyprland only for now");
+}
+
+#[test]
+fn a_person_with_control_clicks_and_types_on_hyprland_in_layout_pixels() {
+    let screen = Screen::start(fakes(Backend::Hyprland), json!({}));
+    let view = screen.node.open_pane("live", Value::Null).unwrap();
+    view.control(Some(soon()), "james", "macbook-pro").unwrap();
+    view.control_input(json!({"kind": "pointer", "x": 0.0, "y": 0.0, "phase": "down"})).unwrap();
+    view.control_input(json!({"kind": "text", "text": "ls"})).unwrap();
+    let posted = screen.controls();
+    assert_eq!(posted[0]["press"], "left");
+    assert_eq!(posted[1], json!({"type": "ls"}));
 }

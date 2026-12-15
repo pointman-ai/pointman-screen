@@ -4,8 +4,9 @@
 //! they point at. The node passes those inputs only while a grant holds; this refuses them too, after
 //! `until` or with none.
 //!
-//! - **Only macOS for now,** and only with Accessibility allowed for the node: a grant without it is
-//!   turned down with where to allow it, as a capture without Screen Recording is.
+//! - **macOS and Hyprland for now.** On a Mac only with Accessibility allowed for the node: a grant without it
+//!   is turned down with where to allow it, as a capture without Screen Recording is. On Hyprland it
+//!   goes through a virtual pointer and keyboard ([`crate::wayland`]). X11, GNOME and KDE are refused.
 //! - **Where:** `x` and `y` are 0–1 of the picture, so they land on what the pane shows now: the window
 //!   where it is, or the region zoomed into.
 //! - **Nothing left held down:** when control ends (stopped, run out, or the pane closed), a button or
@@ -20,6 +21,7 @@ use anyhow::{anyhow, bail, Result};
 use pointman_extension::protocol::PaneControlRequest;
 use serde_json::{json, Value};
 
+use crate::backend::Backend;
 use crate::geom::Rect;
 
 pub const FAKE_ENV: &str = "SCREEN_FAKE_CONTROL";
@@ -268,19 +270,29 @@ fn typed(text: &str) -> Result<Vec<Act>> {
     Ok(acts)
 }
 
-/// Whether macOS lets the node post events (Accessibility), asking it once a run when it doesn't.
-pub fn check() -> Result<()> {
+/// Whether this machine can be controlled: on a Mac, whether it lets the node post events (Accessibility),
+/// asking it once a run when it doesn't; on Hyprland, whether its virtual pointer and keyboard can be made.
+/// Other desktops can't be controlled yet.
+pub fn check(backend: &Backend) -> Result<()> {
+    if !can(backend) {
+        bail!("control works on macOS and Hyprland only for now");
+    }
     if std::env::var_os(FAKE_ENV).is_some() {
         return match std::env::var("SCREEN_FAKE_TRUSTED").as_deref() {
             Ok("0") => Err(anyhow!("{}", refused())),
             _ => Ok(()),
         };
     }
-    if trusted(true) {
-        Ok(())
-    } else {
-        Err(anyhow!("{}", refused()))
+    match backend {
+        Backend::Hypr(session) => crate::wayland::connect(session),
+        _ if trusted(true) => Ok(()),
+        _ => Err(anyhow!("{}", refused())),
     }
+}
+
+/// Whether the desktop is one control is for: macOS, and Hyprland (the live pane's open says so).
+pub fn can(backend: &Backend) -> bool {
+    matches!(backend, Backend::Mac | Backend::Hypr(_))
 }
 
 /// Where to allow it.
@@ -400,10 +412,10 @@ mod real {
 
 #[cfg(not(target_os = "macos"))]
 mod real {
-    use anyhow::{bail, Result};
+    use anyhow::Result;
 
-    pub fn post(_acts: &[super::Act]) -> Result<()> {
-        bail!("control works on macOS only for now")
+    pub fn post(acts: &[super::Act]) -> Result<()> {
+        crate::wayland::post(acts)
     }
 }
 

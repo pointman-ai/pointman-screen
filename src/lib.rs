@@ -16,4 +16,5 @@ pub mod proc;
 pub mod sck;
 pub mod screens;
 pub mod serve;
+pub mod wayland;
 pub mod x11;

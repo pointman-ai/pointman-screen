@@ -198,7 +198,7 @@ impl Live {
         settings: Settings,
         machine: String,
     ) -> (Weak<Live>, PaneOpenResponse) {
-        let answer = opening(&shown, settings, matches!(backend, Backend::Mac));
+        let answer = opening(&shown, settings, crate::control::can(&backend));
         let live = Arc::new_cyclic(|me| Live {
             pane,
             backend,

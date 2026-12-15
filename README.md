@@ -102,17 +102,24 @@ straight to the app that opened it.
 
 ## Control
 
-A person can control the Mac in the picture: the pointer, clicks, scrolling and keys go to it while they
-hold control. It's on macOS only for now: there the live pane's open says `control: true`, which is what
-the apps offer Control from.
+A person can control the machine in the picture: the pointer, clicks, scrolling and keys go to it while they
+hold control. It's on macOS and Hyprland for now: there the live pane's open says `control: true`, which is
+what the apps offer Control from. X11, GNOME and KDE sessions don't say it.
 
 - **Who:** a person turns Control on in the app. Their device signs the grant, which lasts at most an hour,
   and the node checks it before passing it on (`pane.control`). Agents can't: they have no device to
   sign with.
 - **Accessibility:** macOS has to allow the node to control the Mac. Without that, a grant is turned down
   and the app shows where to allow it: System Settings, Privacy & Security, Accessibility.
+- **Hyprland:** the pointer and keys go through wlroots' virtual pointer and virtual keyboard
+  (`zwlr_virtual_pointer_v1`, `zwp_virtual_keyboard_v1`) on the Wayland socket the capture finds: no root,
+  no uinput, no daemon, no clipboard. A place is in layout pixels, over the box the monitors cover together,
+  so a window or a zoomed region lands where it is. Keys are macOS key codes made evdev keys of a US keymap
+  of the node's own; `text` is typed as keys, and a character that isn't on a US keyboard gets a spare key.
+  `cmd` is sent as Ctrl (cmd+c and cmd+v still copy and paste in a terminal) and `opt` as Alt; Super is
+  never sent. The desktop's own key bindings see these keys as any other.
 - **Inputs:** `pointer` `{x, y, phase: move|down|up, button: left|right, clicks}`, `scroll` `{dx, dy, x, y}`
-  in the picture's pixels (scrolled as far on the screen as they cover of it), `key` `{code, mods, phase}` with a macOS key code, and `text` `{text}` for a paste. `x` and
+  in the picture's pixels (scrolled as far on the screen as they cover of it), `key` `{code, mods, phase}` with a macOS key code, and `text` `{text}` for a paste (typed, on Hyprland). `x` and
   `y` are 0 to 1 of the picture, so they land on what the pane shows: the window where it is now, or the
   region it's zoomed into.
 - **Only while it holds:** the node passes those inputs only during a grant, and the extension refuses
