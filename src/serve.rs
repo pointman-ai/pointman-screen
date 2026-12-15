@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use crate::backend::Backend;
 use crate::control::{self, Control, Grant};
 use crate::live::{self, Live, Settings};
+use crate::notice::Notice;
 use crate::screens::{self, Found, Resolved, Target};
 
 pub fn serve() -> Result<()> {
@@ -146,7 +147,8 @@ fn open(pane: &Pane) -> Result<PaneOpenResponse> {
     let target = Target::parse(pane.target(), &Value::Null)?;
     backend.ready()?;
     let (shown, found) = resolve(&backend, &target, &machine)?;
-    let on_mac = matches!(backend, Backend::Mac);
+    let controllable = control::can(&backend);
+    let desktop = backend.clone();
     let (live, answer) = Live::open(pane.clone(), backend, target, shown, found.displays, s, machine);
     let watching = live.clone();
     pane.on_viewers(move |_: &Pane, attached: u64| {
@@ -155,22 +157,36 @@ fn open(pane: &Pane) -> Result<PaneOpenResponse> {
         }
     });
     // control: a person's grant, checked by the node; their pointer, scroll, key and text inputs act on this
-    // Mac while it holds (src/control.rs)
+    // machine while it holds (src/control.rs)
     let control = Arc::new(Mutex::new(Control::default()));
     let granted = control.clone();
+    // Hyprland has no Pointman app to show the node's banner: the notice is ours (src/notice.rs)
+    let notices: Arc<Mutex<Option<Notice>>> = Arc::new(Mutex::new(None));
+    let noticed = notices.clone();
     pane.on_control(move |pane: &Pane, grant: Option<&PaneControlRequest>| -> Result<()> {
         let Some(grant) = grant else {
+            if let Some(notice) = lock(&noticed).take() {
+                notice.end();
+            }
             let let_go = lock(&granted).set(None);
             pane.handle().log(format!("pane {}: control ended", pane.id()));
             return control::post(&let_go);
         };
-        if !on_mac {
-            return Err(Refused::new("control works on macOS only for now").into());
+        if !controllable {
+            return Err(Refused::new("control works on macOS and Hyprland only for now").into());
         }
-        if let Err(e) = control::check() {
+        if let Err(e) = control::check(&desktop) {
             return Err(Refused::new(e.to_string()).into());
         }
         let grant = Grant::parse(grant)?;
+        let shown = match &desktop {
+            Backend::Hypr(session) => {
+                let handle = pane.handle().clone();
+                let shown = Notice::show(session, &grant.by, grant.until, move |line| handle.log(line));
+                Some(shown.map_err(|e| Refused::new(format!("the notice that this machine is being controlled couldn't be shown, so control is refused: {e}")))?)
+            }
+            _ => None,
+        };
         pane.handle().log(format!(
             "pane {}: {} controls it from {} until {}",
             pane.id(),
@@ -179,6 +195,7 @@ fn open(pane: &Pane) -> Result<PaneOpenResponse> {
             grant.until
         ));
         lock(&granted).set(Some(grant));
+        *lock(&noticed) = shown; // the one before it, if any, is taken down
         Ok(())
     });
     let (hinted, acting) = (live.clone(), control.clone());
@@ -209,6 +226,9 @@ fn open(pane: &Pane) -> Result<PaneOpenResponse> {
         Ok(())
     });
     pane.on_close(move |_: &Pane, _: &str| {
+        if let Some(notice) = lock(&notices).take() {
+            notice.end();
+        }
         let _ = control::post(&lock(&control).set(None)); // nothing left held down
         if let Some(live) = live.upgrade() {
             live.close();

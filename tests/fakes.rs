@@ -486,9 +486,57 @@ fn a_mac_without_accessibility_turns_control_down_saying_where_to_allow_it() {
 }
 
 #[test]
-fn control_is_only_for_macs_for_now() {
-    let screen = Screen::start(fakes(Backend::Hyprland), json!({}));
+fn control_is_for_macs_and_hyprland_only_for_now() {
+    // X11 (and so GNOME and KDE, which aren't shown at all) is turned down
+    let screen = Screen::start(fakes(Backend::X11), json!({}));
     let view = screen.node.open_pane("live", Value::Null).unwrap();
     let e = view.control(Some(soon()), "james", "macbook-pro").unwrap_err().to_string();
-    assert_eq!(e, "control works on macOS only for now");
+    assert_eq!(e, "control works on macOS and Hyprland only for now");
+}
+
+#[test]
+fn a_person_with_control_clicks_and_types_on_hyprland_in_layout_pixels() {
+    let screen = Screen::start(fakes(Backend::Hyprland), json!({}));
+    let view = screen.node.open_pane("live", Value::Null).unwrap();
+    view.control(Some(soon()), "james", "macbook-pro").unwrap();
+    view.control_input(json!({"kind": "pointer", "x": 0.0, "y": 0.0, "phase": "down"})).unwrap();
+    view.control_input(json!({"kind": "text", "text": "ls"})).unwrap();
+    let posted = screen.controls();
+    assert_eq!(posted[0]["press"], "left");
+    assert_eq!(posted[1], json!({"type": "ls"}));
+}
+
+#[test]
+fn hyprland_shows_a_notice_while_control_holds_and_takes_it_down() {
+    let tools = Tools { backend: Backend::Hyprland, capture: Capture::Fake, env: &[("SCREEN_NOTICE_RENEW_MS", "100")] };
+    let screen = Screen::start(tools, json!({}));
+    let view = screen.node.open_pane("live", Value::Null).unwrap();
+    view.control(Some(soon()), "james", "macbook-pro").unwrap();
+    let shown = screen.call("hyprctl notify", 0);
+    assert!(shown.contains("hyprctl notify 0 6000 rgb(e5484d) james is controlling this machine"), "{shown}");
+    // renewed while it holds: the oldest is dismissed and it's shown again
+    let again = std::time::Instant::now() + Duration::from_secs(5);
+    while screen.count("hyprctl notify") < 3 && std::time::Instant::now() < again {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(screen.count("hyprctl notify") >= 3, "{:?}", screen.calls());
+    assert!(screen.count("hyprctl dismissnotify 1") >= 2, "{:?}", screen.calls());
+    // ending control takes it down, and nothing is shown after
+    view.control(None, "james", "macbook-pro").unwrap();
+    let (notified, dismissed) = (screen.count("hyprctl notify"), screen.count("hyprctl dismissnotify"));
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(screen.count("hyprctl notify"), notified);
+    assert_eq!(screen.count("hyprctl dismissnotify"), dismissed);
+    assert!(screen.calls().last().unwrap().starts_with("hyprctl dismissnotify 1"), "{:?}", screen.calls());
+}
+
+#[test]
+fn hyprland_refuses_control_it_cant_announce() {
+    let screen = Screen::start(fakes(Backend::Hyprland), json!({}));
+    std::fs::write(screen.dir.path().join("hypr/no-notify"), "").unwrap();
+    let view = screen.node.open_pane("live", Value::Null).unwrap();
+    let e = view.control(Some(soon()), "james", "macbook-pro").unwrap_err().to_string();
+    assert!(e.contains("being controlled couldn't be shown, so control is refused"), "{e}");
+    assert!(e.contains("no notifications here"), "{e}");
+    assert!(view.control_input(json!({"kind": "pointer", "x": 0.5, "y": 0.5})).is_err());
 }
