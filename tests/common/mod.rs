@@ -97,6 +97,7 @@ echo "hyprctl $* (HYPRLAND_INSTANCE_SIGNATURE=$HYPRLAND_INSTANCE_SIGNATURE)" >> 
 case "$1" in
   monitors) cat "$SCREEN_HYPR/monitors.json" ;;
   clients) cat "$SCREEN_HYPR/clients.json" ;;
+  notify|dismissnotify) [ -e "$SCREEN_HYPR/no-notify" ] && { echo "no notifications here" >&2; exit 1; }; echo ok ;;
   *) echo "unknown request"; exit 1 ;;
 esac
 "#;

@@ -118,6 +118,10 @@ what the apps offer Control from. X11, GNOME and KDE sessions don't say it.
   of the node's own; `text` is typed as keys, and a character that isn't on a US keyboard gets a spare key.
   `cmd` is sent as Ctrl (cmd+c and cmd+v copy and paste in apps; in a terminal cmd+c is Ctrl+C, which interrupts) and `opt` as Alt; Super is
   never sent. The desktop's own key bindings see these keys as any other.
+- **The notice:** the node shows its "being controlled" banner only where the Pointman app is open, which a
+  Hyprland machine has none of. There the extension shows its own with `hyprctl notify` ("<person> is controlling
+  this machine"), shown again every 4 s while the grant holds and dismissed when it ends. A grant is refused if
+  the notice can't be shown.
 - **Inputs:** `pointer` `{x, y, phase: move|down|up, button: left|right, clicks}`, `scroll` `{dx, dy, x, y}`
   in the picture's pixels (scrolled as far on the screen as they cover of it), `key` `{code, mods, phase}` with a macOS key code, and `text` `{text}` for a paste (typed, on Hyprland). `x` and
   `y` are 0 to 1 of the picture, so they land on what the pane shows: the window where it is now, or the

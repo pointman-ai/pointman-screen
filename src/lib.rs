@@ -12,6 +12,7 @@ pub mod hypr;
 pub mod jpeg;
 pub mod live;
 pub mod mac;
+pub mod notice;
 pub mod proc;
 pub mod sck;
 pub mod screens;
